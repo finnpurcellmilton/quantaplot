@@ -2,6 +2,7 @@
 
 import type { Spectrum } from "../core/types";
 import { exampleCv } from "../example-cv";
+import { exampleBattery } from "../example-battery";
 import { exampleDsc, exampleTga } from "../example-heat";
 import { exampleGas } from "../example-gas";
 import { exampleImpedance } from "../example-eis";
@@ -14,6 +15,8 @@ import { exampleXps } from "../example-xps";
 import { exampleXrd } from "../example-xrd";
 import { exampleNmr } from "../example-nmr";
 import { exampleNmr2d } from "../example-nmr2d";
+import { areaBoxes } from "./areas";
+import { el } from "./dom";
 import { setGroup } from "./figure";
 import { update } from "./list";
 import { $, IMAGE, now, paper } from "./now";
@@ -32,6 +35,7 @@ const EXAMPLES: Record<string, () => Spectrum[]> = {
   chrom: exampleRuns,
   cv: exampleCv,
   eis: exampleImpedance,
+  bat: exampleBattery,
   dsc: exampleDsc,
   tga: exampleTga,
   sizes: exampleSizes,
@@ -68,4 +72,6 @@ function putExample(spectra: Spectrum[], pictures?: () => Micrograph[]): void {
   update();
 }
 for (const b of $("examples").querySelectorAll<HTMLElement>("[data-of]")) b.addEventListener("click", () => void showExample(b, EXAMPLES[b.dataset.of!] ?? (() => []), { pictures: exampleMicrographs, afm: exampleAfm }[b.dataset.of!]));
-$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "eis", "dsc", "sizes", "gas", "xrd", "edx", "xps"].flatMap((k) => EXAMPLES[k]()), exampleMicrographs));
+$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "eis", "bat", "dsc", "sizes", "gas", "xrd", "edx", "xps"].flatMap((k) => EXAMPLES[k]()), exampleMicrographs));
+
+$("areas").append(areaBoxes("What do you work on?", el("p", { className: "small" }, "Its tools then stand beside the others at once. Without a tick you find them under \u201cMore tools\u201d.")));

@@ -30,7 +30,7 @@ import { figure, SHOULDER_PLACED, type Sentence, type Written } from "./working"
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "sizing" | "gas" | "recorded" | "radiation" | "photo" | "calculated" | "taken" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle" | "down" | "clock" | "slope" | "hertz"> & Pick<Preparable, "prep" | "averaged"> & Partial<Pick<Spectrum, "yUnit" | "xTitle" | "yTitle">>;
+type Trace = Partial<Pick<Spectrum, "y">> & Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "sizing" | "gas" | "recorded" | "radiation" | "photo" | "calculated" | "taken" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle" | "down" | "clock" | "slope" | "hertz"> & Pick<Preparable, "prep" | "averaged"> & Partial<Pick<Spectrum, "yUnit" | "xTitle" | "yTitle">>;
 
 /** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
@@ -146,9 +146,10 @@ const KIND: Record<Kind, string> = {
   iso: "gas adsorption",
   eis: "impedance",
   xps: "X-ray photoelectron",
+  bat: "cell voltage",
   other: "",
 };
-const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", V: "V", q: "\u00c5^{\u22121}", ppm: "ppm", C: "\u00b0C", K: "K", mins: "min", size: "nm", lag: "\u03bcs", mV: "mV", "p/p0": "", kPa: "kPa", ohm: "\u03a9", Hz: "Hz", BE: "eV" };
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", V: "V", q: "\u00c5^{\u22121}", ppm: "ppm", C: "\u00b0C", K: "K", mins: "min", size: "nm", lag: "\u03bcs", mV: "mV", "p/p0": "", kPa: "kPa", ohm: "\u03a9", Hz: "Hz", BE: "eV", h: "h" };
 
 /** A sentence of the text, with what there is to doubt about it. */
 export interface Line extends Sentence {
@@ -322,16 +323,18 @@ function describe(s: Shown, typed: Typed, last: Lighted[] = []): string[] {
   const samples = electrons ? unique(s.traces.map((t) => t.photo?.sample)) : [];
   // the plot of a tool has no infrared looks, but its samples were measured as they are all the same
   const solid = s.infrared || (!!s.own && s.traces.length > 0 && s.traces.every(isInfrared));
-  const of = electrons && samples.length && samples.every((q) => q !== undefined) ? `${simulated ? "simulated " : ""}${list(samples)}` : electrons ? GAPS.sample : simulated ? (solid || s.powder ? "simulated samples" : s.traces.every((t) => t.kind === "cv") ? "a simulated substance" : "simulated quantum dots") : solid || s.xrays || s.powder ? GAPS.sample : `${GAPS.sample} in ${GAPS.medium}`;
+  const of = electrons && samples.length && samples.every((q) => q !== undefined) ? `${simulated ? "simulated " : ""}${list(samples)}` : electrons ? GAPS.sample : simulated ? (!solid && !s.powder && s.traces.every((t) => t.kind === "cv") ? "a simulated substance" : "simulated samples") : solid || s.xrays || s.powder ? GAPS.sample : `${GAPS.sample} in ${GAPS.medium}`;
   const out: string[] = [];
   const has = (k: Kind) => s.traces.some((t) => t.kind === k);
   if (s.own && s.traces.length && s.traces.every((t) => isSizing(t.kind))) out.push(s.own.replaceAll(GAPS.medium, liquidOf(s.traces)).replaceAll(GAPS.sample, simulated ? "simulated particles" : GAPS.sample));
   else if (s.own && s.traces.length && s.traces.every((t) => isSorption(t.kind))) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, GAPS.sample).replaceAll(GAPS.sample, simulated ? `${s.traces.length > 1 ? "" : "a "}simulated sample${s.traces.length > 1 ? "s" : ""}` : GAPS.sample));
   else if (s.own && s.traces.length && s.traces.every((t) => isImpedance(t.kind))) out.push(s.own.replaceAll(GAPS.sample, simulated ? (s.traces.length > 1 ? "simulated electrodes" : "a simulated electrode") : GAPS.sample));
+  else if (s.own && s.traces.length && s.traces.every(isBattery)) out.push(s.own.replaceAll(GAPS.sample, cellsIn(s, simulated)));
   else if (s.own) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, of));
   else if (s.nmr && s.traces.length) out.push(...shifted(s, simulated));
   else if (s.traces.length && s.traces.every((t) => t.kind === "chrom")) out.push(...eluted(s, simulated));
   else if (s.traces.length && s.traces.every((t) => t.kind === "cv" || t.kind === "iv")) out.push(...swept(s, simulated));
+  else if (s.traces.length && s.traces.every(isBattery)) out.push(`Cell voltage of ${cellsIn(s, simulated)} against time, while ${s.traces.length > 1 ? "they were" : "it was"} charged and discharged.`, ...arranged(s, "curve", s.traces.length > 1));
   else if (s.traces.length && s.traces.every((t) => isThermal(t.kind))) out.push(...heated(s, simulated));
   else if (s.traces.length && s.traces.every((t) => isSizing(t.kind))) out.push(...dispersed(s, simulated));
   else if (s.traces.length && s.traces.every((t) => isSorption(t.kind))) out.push(...adsorbed(s, simulated));
@@ -412,6 +415,21 @@ const numbers = (v: number[]): string => (v.length > 3 && v.every((n, i) => !i |
 function rates(traces: Trace[]): string {
   const v = unique(traces.flatMap((t) => t.recorded?.scan ?? [])).map((s) => parseFloat(s)).sort((a, b) => a - b);
   return v.length ? `${v.length > 3 ? `${v[0]} to ${v[v.length - 1]}` : list(v.map(String))} mV/s` : "";
+}
+
+const isBattery = (t: Pick<Trace, "kind">): boolean => t.kind === "bat";
+const cellsIn = (s: Shown, simulated: boolean): string => (simulated ? (s.traces.length > 1 ? "simulated cells" : "a simulated cell") : "[cell, such as its two electrodes and its electrolyte]");
+
+/** How batteries were tested, one passage for each instrument. */
+function cycled(traces: Trace[]): Sentence[] {
+  const out: Sentence[] = [];
+  for (const name of unique(traces.map((t) => t.recorded?.instrument))) {
+    const mine = traces.filter((t) => t.recorded?.instrument === name);
+    const ends = mine.map((t) => [t.y!.reduce((a, b) => Math.min(a, b)), t.y!.reduce((a, b) => Math.max(a, b))].map((v) => v.toFixed(2).replace("-", "\u2212")).join(" and "));
+    out.push({ text: `Cells were charged and discharged on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[battery cycler]"} between ${unique(ends).length === 1 ? ends[0] : "[lower limit] and [upper limit]"} V at [current or C-rate] and [temperature].` });
+    out.push({ text: "They had a [positive electrode, with its composition and mass loading], a [negative electrode], a [separator] and [volume] of [electrolyte]." });
+  }
+  return out;
 }
 
 /** The caption of voltammograms, and of the curves of devices. */
@@ -782,7 +800,7 @@ function recording(traces: Trace[], typed: Typed): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated && !t.taken);
-  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && !isPhoto(t) && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom" && t.xUnit !== "V" && !isThermal(t.kind) && !isSizing(t.kind) && !isSorption(t.kind) && !isImpedance(t.kind));
+  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && !isPhoto(t) && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom" && t.xUnit !== "V" && !isThermal(t.kind) && !isSizing(t.kind) && !isSorption(t.kind) && !isImpedance(t.kind) && !isBattery(t));
   const runs: { what: string[]; how: string; name?: string; instrument: string; rest: string }[] = [];
   for (const [g, curve] of GROUPS.flatMap((q) => [[q, false], [q, true]] as const)) {
     const mine = real.filter((t) => g.kinds.includes(t.kind) && isCurve(t) === curve);
@@ -830,6 +848,7 @@ function recording(traces: Trace[], typed: Typed): Sentence[] {
   out.push(...chromatography(all.filter((t) => t.kind === "chrom")));
   out.push(...electric(all.filter((t) => t.kind === "cv" || t.kind === "iv"), typed));
   out.push(...alternating(all.filter((t) => isImpedance(t.kind)), typed));
+  out.push(...cycled(all.filter(isBattery)));
   out.push(...thermally(all.filter((t) => isThermal(t.kind))));
   out.push(...scattered(all.filter((t) => isSizing(t.kind))));
   out.push(...takenUp(all.filter((t) => isSorption(t.kind))));

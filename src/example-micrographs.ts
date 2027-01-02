@@ -41,7 +41,7 @@ function overview(): Micrograph {
       }
     }
   }
-  return { name: "Quantum dots (simulated)", source: "Example", width, height: width, data: exposed(blur(thick, width, width, 1.2), width, 60, 0.18, normal), pixel, unit: "nm", scaleFrom: "file", recorded: { ...SHOT, magnification: 100000 }, warnings: [] };
+  return { name: "Nanoparticles (simulated)", source: "Example", width, height: width, data: exposed(blur(thick, width, width, 1.2), width, 60, 0.18, normal), pixel, unit: "nm", scaleFrom: "file", recorded: { ...SHOT, magnification: 100000 }, warnings: [] };
 }
 
 /** One dot of cubic CdSe seen along [110], with the planes that show in that direction. */
@@ -66,7 +66,7 @@ function lattice(): Micrograph {
       thick[y * width + x] = 0.16 * deep + Math.min(1, 2 * deep) * waves.reduce((s, w) => s + w.height * Math.cos(w.x * (x - cx) + w.y * (y - cy)), 0);
     }
   }
-  return { name: "One dot, high resolution (simulated)", source: "Example", width, height: width, data: exposed(blur(thick, width, width, 1), width, 160, 0.06, normal), pixel, unit: "nm", scaleFrom: "file", recorded: { ...SHOT, magnification: 600000 }, warnings: [] };
+  return { name: "One particle, high resolution (simulated)", source: "Example", width, height: width, data: exposed(blur(thick, width, width, 1), width, 160, 0.06, normal), pixel, unit: "nm", scaleFrom: "file", recorded: { ...SHOT, magnification: 600000 }, warnings: [] };
 }
 
 export const exampleMicrographs = (): Micrograph[] => [overview(), lattice()];
@@ -88,5 +88,5 @@ export function exampleXrays(): Spectrum[] {
     }
   }
   const y = mean.map((m) => Math.max(0, Math.round(m + Math.sqrt(m) * normal())));
-  return [{ name: "EDX of the dots (simulated)", source: "Example", kind: "edx", x, y, xUnit: "keV", yUnit: "counts", recorded: { simulated: true }, warnings: [] }];
+  return [{ name: "EDX of the particles (simulated)", source: "Example", kind: "edx", x, y, xUnit: "keV", yUnit: "counts", recorded: { simulated: true }, warnings: [] }];
 }

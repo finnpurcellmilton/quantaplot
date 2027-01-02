@@ -4,7 +4,7 @@ import { GIVEN } from "./currents";
 import { isElement } from "./scattering";
 import { SIZING_NUMBERS, SIZING_TEXTS, type Sizing } from "./sizing";
 import { SORPTION_NUMBERS, SORPTION_TEXTS, type Sorption } from "./adsorption";
-import { ReadError, type Integrated, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
+import { ReadError, type Cycling, type Integrated, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
 import type { Photo } from "./photo";
 import { blankScale, leftOf, setPrep, tidyPrep, type Curve, type Member, type Prep, type Under } from "./prepare";
@@ -153,7 +153,7 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
 }
 
 /** Every unit by its name, so that the type check asks for a new one here too. One that is missing would come back as "other". */
-const UNITS = { nm: 1, eV: 1, "cm-1": 1, raman: 1, ns: 1, us: 1, ms: 1, min: 1, keV: 1, "2theta": 1, q: 1, ppm: 1, V: 1, C: 1, K: 1, mins: 1, size: 1, lag: 1, mV: 1, "p/p0": 1, kPa: 1, ohm: 1, Hz: 1, BE: 1, name: 1, other: 1 } satisfies Record<XUnit, 1>;
+const UNITS = { nm: 1, eV: 1, "cm-1": 1, raman: 1, ns: 1, us: 1, ms: 1, min: 1, keV: 1, "2theta": 1, q: 1, ppm: 1, V: 1, C: 1, K: 1, mins: 1, size: 1, lag: 1, mV: 1, "p/p0": 1, kPa: 1, ohm: 1, Hz: 1, BE: 1, h: 1, name: 1, other: 1 } satisfies Record<XUnit, 1>;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (Object.hasOwn(UNITS, text(v)) ? (v as XUnit) : "other");
@@ -467,6 +467,7 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     ...(typeof t.down === "boolean" && { down: t.down }),
     ...clockFrom(t.clock, raw ?? points),
     ...hertzFrom(t.hertz, raw ?? points),
+    ...cyclingFrom(t.cycling, raw ?? points),
     ...(isObject(t.photo) && { photo: photoFrom(t.photo, raw ?? points) }),
     ...(above(t.slope) && { slope: above(t.slope) }),
     ...((t.exo === "up" || t.exo === "down") && { exo: t.exo }),
@@ -498,6 +499,13 @@ function clockFrom(v: unknown, { x }: Points): { clock?: Float64Array } {
 /** The frequencies of an impedance spectrum, one for each of its readings. */
 function hertzFrom(v: unknown, { x }: Points): { hertz?: Float64Array } {
   return Array.isArray(v) && v.length === x.length && v.every((f) => Number.isFinite(f) && f > 0) ? { hertz: Float64Array.from(v) } : {};
+}
+
+/** What flowed through a battery at each of its readings. */
+function cyclingFrom(v: unknown, { x }: Points): { cycling?: Cycling } {
+  if (!isObject(v)) return {};
+  const [amps, passed] = [v.amps, v.passed].map((q) => (Array.isArray(q) && q.length === x.length && q.every(Number.isFinite) ? Float64Array.from(q) : undefined));
+  return amps && passed ? { cycling: { amps, passed, counted: v.counted === true } } : {};
 }
 
 /** What a file said about a photoelectron spectrum. */

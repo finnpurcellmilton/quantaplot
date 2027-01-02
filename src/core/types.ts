@@ -7,11 +7,11 @@ import type { Plane } from "./plane";
 import type { Sizing } from "./sizing";
 import type { Sorption } from "./adsorption";
 
-/** What a trace measures. "cv" is a voltammogram, "iv" the current of a device against its voltage, "dsc" heat flow, "tga" the mass that is left and "dtg" how fast it goes. "psd" is a distribution of particle sizes, "acf" the correlogram it comes from and "zeta" a distribution of zeta potentials. "iso" is an isotherm: how much gas a solid takes up. "eis" is an impedance spectrum, kept as \u2212Z\u2033 against Z\u2032. "xps" is a photoelectron spectrum. It decides the axis label and whether intensities are rescaled in energy. */
-export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "chrom" | "cv" | "iv" | "dsc" | "tga" | "dtg" | "temp" | "psd" | "acf" | "zeta" | "iso" | "eis" | "xps" | "other";
+/** What a trace measures. "cv" is a voltammogram, "iv" the current of a device against its voltage, "dsc" heat flow, "tga" the mass that is left and "dtg" how fast it goes. "psd" is a distribution of particle sizes, "acf" the correlogram it comes from and "zeta" a distribution of zeta potentials. "iso" is an isotherm: how much gas a solid takes up. "eis" is an impedance spectrum, kept as \u2212Z\u2033 against Z\u2032. "xps" is a photoelectron spectrum. "bat" is the potential of a battery against the time while it is charged and discharged. It decides the axis label and whether intensities are rescaled in energy. */
+export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "chrom" | "cv" | "iv" | "dsc" | "tga" | "dtg" | "temp" | "psd" | "acf" | "zeta" | "iso" | "eis" | "xps" | "bat" | "other";
 
-/** Units an x axis can be stored or shown in. "C" is \u00b0C, and "mins" the time of a run in an oven, while "min" is that of a chromatogram. "size" is a diameter in nm, "lag" the delay of a correlogram in \u03bcs, and "mV" a zeta potential. "p/p0" is a pressure relative to that at which the gas turns into a liquid, and "kPa" one that isn’t. "ohm" is the real part of an impedance, and "Hz" the frequency that it was measured at. "BE" is the binding energy of electrons in eV. Values that belong to names, for a bar chart, are counted from 1. */
-export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "min" | "keV" | "2theta" | "q" | "ppm" | "V" | "C" | "K" | "mins" | "size" | "lag" | "mV" | "p/p0" | "kPa" | "ohm" | "Hz" | "BE" | "name" | "other";
+/** Units an x axis can be stored or shown in. "C" is \u00b0C, and "mins" the time of a run in an oven, while "min" is that of a chromatogram. "size" is a diameter in nm, "lag" the delay of a correlogram in \u03bcs, and "mV" a zeta potential. "p/p0" is a pressure relative to that at which the gas turns into a liquid, and "kPa" one that isn’t. "ohm" is the real part of an impedance, and "Hz" the frequency that it was measured at. "BE" is the binding energy of electrons in eV. "h" is the time in hours for which a battery was tested. Values that belong to names, for a bar chart, are counted from 1. */
+export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "min" | "keV" | "2theta" | "q" | "ppm" | "V" | "C" | "K" | "mins" | "size" | "lag" | "mV" | "p/p0" | "kPa" | "ohm" | "Hz" | "BE" | "h" | "name" | "other";
 
 /** The X-rays that a diffraction pattern was made with. Wavelengths are in ångström. */
 export interface Radiation {
@@ -101,6 +101,8 @@ export interface Spectrum {
   clock?: Float64Array;
   /** For an impedance spectrum: the frequency of each reading in Hz, in the order of `x`. */
   hertz?: Float64Array;
+  /** For a battery: the current and the charge at each reading, in the order of `x`. */
+  cycling?: Cycling;
   /** For a photoelectron spectrum: the X-rays, and what was scanned. */
   photo?: Photo;
   /** For a DTG curve that was worked out here: over how many \u00b0C the slope was taken. */
@@ -121,6 +123,16 @@ export interface Spectrum {
   at?: Place;
   /** Things the user should know about this trace. */
   warnings: string[];
+}
+
+/** What flowed through a battery, at each of its readings. */
+export interface Cycling {
+  /** The current in A, above zero while the battery is charged. */
+  amps: Float64Array;
+  /** The charge in Ah that has passed since the first reading. It grows while the battery is charged, and falls while it is discharged. */
+  passed: Float64Array;
+  /** The instrument counted the charge. Without this, it is the current times the time. */
+  counted: boolean;
 }
 
 /** A peak as the program of a chromatograph measured it. Times are in minutes, and the area is in the unit of the trace times seconds. */

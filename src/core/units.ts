@@ -115,6 +115,7 @@ export const X_LABEL: Record<XUnit, string> = {
   C: "Temperature (\u00b0C)",
   K: "Temperature (K)",
   mins: "Time (min)",
+  h: "Time (h)",
   size: "Diameter (nm)",
   lag: "Delay time (\u03bcs)",
   mV: "Zeta potential (mV)",

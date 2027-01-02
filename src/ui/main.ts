@@ -21,6 +21,7 @@ import { chemistry, measure, micrographs, notes, past, prepare, structures, writ
 import "./settings";
 import { suitPanels } from "./styling";
 import "./examples";
+import "./offline";
 
 const picker = input("file");
 for (const id of ["add", "open2"]) $(id).addEventListener("click", () => picker.click());

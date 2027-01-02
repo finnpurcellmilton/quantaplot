@@ -210,10 +210,10 @@ const LINE = 1.18;
 /** More lines than this are hard to read. */
 const MOST = 3;
 
-/** Words, which end at spaces, hyphens and slashes. One with a subscript stays whole, and so does a number below zero. */
-const WORD = /(?:[_^]\{[^{}]*\}|(?<![^\s(=])-(?=\d)|[^\s\-/])+[-/]*\s*|[-/]+\s*/g;
+/** Words, which end at spaces, hyphens and slashes. One with a subscript stays whole, and so do a number below zero and one with its error. */
+const WORD = /(?:[_^]\{[^{}]*\}| \u00b1 |(?<![^\s(=])-(?=\d)|[^\s\-/])+[-/]*\s*|[-/]+\s*/g;
 /** In the names of files, underscores stand for spaces. */
-const FILE_WORD = /(?:[_^]\{[^{}]*\}|(?<![^\s(=_])-(?=\d)|[^\s\-/_\u2026])+(?:[-/\u2026]|_(?!\{))*\s*|(?:[-/\u2026]|_(?!\{))+\s*/g;
+const FILE_WORD = /(?:[_^]\{[^{}]*\}| \u00b1 |(?<![^\s(=_])-(?=\d)|[^\s\-/_\u2026])+(?:[-/\u2026]|_(?!\{))*\s*|(?:[-/\u2026]|_(?!\{))+\s*/g;
 
 /** Break a name between words. Null when a word is too long. */
 function wrapped(name: string, room: number, most = MOST, word = WORD): string[] | null {

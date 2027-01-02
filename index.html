@@ -6,6 +6,9 @@
     <title>Quantaplot: plot and measure the data of a chemistry lab in your browser</title>
     <meta name="description" content="Plot and measure the data of a chemistry lab in your browser. Free and open source, nothing to install, and your files stay on your computer. Opens the files of instruments: spectra, NMR, HPLC and GC, voltammograms, impedance, DSC and TGA, light scattering, gas adsorption, XPS, X-ray diffraction, electron micrographs and AFM images." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-full.png" />
+    <link rel="manifest" href="./app.webmanifest" />
+    <meta name="theme-color" content="#0a3f3c" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
@@ -83,12 +86,13 @@
                   <h2>or drop your files here</h2>
                 </div>
                 <p class="or" data-icon="start">New to this? <a href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/first-day.md" target="_blank" rel="noopener">Your first day</a> has practice files for a figure and a quantum yield.</p>
+                <p class="or" id="offline" data-icon="save" role="status" hidden></p>
               </div>
               <div class="specimen" aria-hidden="true">
                 <img src="/src/ui/plots/shows.svg" alt="" width="336" height="236" />
                 <div>
-                  <dl class="results"><div><dt>Peak</dt><dd><b>528.4 nm</b><span>2.346 eV</span></dd></div><div><dt>FWHM</dt><dd><b>28.2 nm</b><span>125 meV</span></dd></div></dl>
-                  <p><b>Figure 1.</b> Emission spectra of quantum dots of seven sizes, each normalised to its maximum.</p>
+                  <dl class="results"><div><dt>Peak</dt><dd><b>610.9 nm</b><span>2.030 eV</span></dd></div><div><dt>pK<sub>a</sub></dt><dd><b>7.099</b><span>± 0.004</span></dd></div></dl>
+                  <p><b>Figure 1.</b> Absorption spectra of an indicator at seven values of pH.</p>
                 </div>
               </div>
             </div>
@@ -97,7 +101,7 @@
               <dl>
                 <div>
                   <dt><img src="/src/ui/plots/spectra.svg" alt="" width="88" height="44" /> Spectra</dt>
-                  <dd>Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker*, Thermo* and Renishaw*, also Raman</dd>
+                  <dd>Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker, Thermo and Renishaw, also Raman</dd>
                   <dd class="try"><button type="button" data-of="spectra">Absorption and emission</button><button type="button" data-of="decay">Lifetime</button><button type="button" data-of="infrared">Infrared</button><button type="button" data-of="cd">CD</button><button type="button" data-of="scan">Excitation–emission map</button></dd>
                 </div>
                 <div>
@@ -112,8 +116,8 @@
                 </div>
                 <div>
                   <dt><img src="/src/ui/plots/cv.svg" alt="" width="88" height="44" /> Electrochemistry</dt>
-                  <dd>BioLogic (.mpr), Gamry (.dta), Autolab (.nox), LabVIEW (.lvm), impedance (.z), solar cells</dd>
-                  <dd class="try"><button type="button" data-of="cv">Cyclic voltammetry</button><button type="button" data-of="eis">Impedance</button></dd>
+                  <dd>BioLogic (.mpr), Gamry (.dta), Autolab (.nox), LabVIEW (.lvm), impedance (.z), solar cells, batteries (Neware, Arbin, Maccor, Landt)</dd>
+                  <dd class="try"><button type="button" data-of="cv">Cyclic voltammetry</button><button type="button" data-of="eis">Impedance</button><button type="button" data-of="bat">Batteries</button></dd>
                 </div>
                 <div>
                   <dt><img src="/src/ui/plots/dsc.svg" alt="" width="88" height="44" /> Thermal analysis</dt>
@@ -137,12 +141,12 @@
                 </div>
                 <div>
                   <dt><img src="/src/ui/plots/xrd.svg" alt="" width="88" height="44" /> X-ray diffraction</dt>
-                  <dd>Bruker (.raw, .uxd, .brml*), PANalytical (.xrdml)*, Rigaku (.ras)*, structures (.cif)</dd>
+                  <dd>Bruker (.raw, .uxd, .brml), PANalytical (.xrdml), Rigaku (.ras, .rasx), structures (.cif)</dd>
                   <dd class="try"><button type="button" data-of="xrd" aria-label="Try it: X-ray diffraction">Try it</button></dd>
                 </div>
                 <div>
                   <dt><img src="/src/ui/plots/pictures.svg" alt="" width="88" height="44" /> Micrographs</dt>
-                  <dd>TEM and SEM from Gatan (.dm3, .dm4), TIA (.ser), MRC* and TIFF, with their scale</dd>
+                  <dd>TEM and SEM from Gatan (.dm3, .dm4), TIA (.ser), MRC and TIFF, with their scale</dd>
                   <dd class="try"><button type="button" data-of="pictures">TEM</button></dd>
                 </div>
                 <div>
@@ -156,6 +160,7 @@
                   <dd class="try"><button type="button" id="example" title="For a figure with several panels">Many kinds together</button></dd>
                 </div>
               </dl>
+              <div id="areas"></div>
               <p class="small">If you open a file of a kind with a star, compare it once with the program of your instrument.</p>
             </div>
           </div>

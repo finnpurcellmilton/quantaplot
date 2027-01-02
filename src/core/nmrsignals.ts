@@ -787,7 +787,7 @@ export interface AmountInput {
   rows?: SignalRow[];
   /** The concentration of the standard in the tube, in mmol/L. */
   concentration?: number;
-  /** That of the quantum dots, in \u03bcmol/L. */
+  /** That of the particles that the molecules are on, such as quantum dots, in \u03bcmol/L. */
   dots?: number;
   /** What was weighed in: milligrams, grams per mole, and the purity of the standard in percent. */
   weighed?: { sample: number; sampleMass: number; standard: number; standardMass: number; purity: number };
@@ -834,7 +834,7 @@ export function amountReport(t: NmrTrace, o: AmountInput): Report {
   let written = `The ${nucleusText(nucleus)} NMR spectrum of ${t.name}, with ${r.name || "[standard]"} as the internal standard, gives `;
   const found: string[] = [];
   /** What an area that is so many times as large would give. */
-  const given = (more: number) => `${sig(more * ratio)} molecules for each one of the standard${o.concentration ? `, ${sig(more * ratio * o.concentration)} mmol/L` : ""}${o.concentration && o.dots ? `, ${sig((1000 * more * ratio * o.concentration) / o.dots)} for each dot` : ""}`;
+  const given = (more: number) => `${sig(more * ratio)} molecules for each one of the standard${o.concentration ? `, ${sig(more * ratio * o.concentration)} mmol/L` : ""}${o.concentration && o.dots ? `, ${sig((1000 * more * ratio * o.concentration) / o.dots)} for each particle` : ""}`;
   if (o.concentration) {
     const c = ratio * o.concentration;
     results.push({ name: "Concentration", value: `${sig(c)} mmol/L` });
@@ -842,9 +842,9 @@ export function amountReport(t: NmrTrace, o: AmountInput): Report {
     found.push(`a concentration of ${sig(c)} mmol/L`);
     if (o.dots) {
       const each = (1000 * c) / o.dots;
-      results.push({ name: "Ligands for each dot", value: sig(each) });
-      steps.push(`There are ${sig(o.dots, 4)} \u03bcmol/L of quantum dots, so ${sig(1000 * c, 4)} / ${sig(o.dots, 4)} = ${sig(each, 4)} for each of them.`);
-      found.push(`${sig(each)} ligands per quantum dot`);
+      results.push({ name: "Ligands for each particle", value: sig(each) });
+      steps.push(`There are ${sig(o.dots, 4)} \u03bcmol/L of particles, so ${sig(1000 * c, 4)} / ${sig(o.dots, 4)} = ${sig(each, 4)} for each of them.`);
+      found.push(`${sig(each)} ligands per particle`);
     }
   }
   if (o.weighed) {
@@ -869,7 +869,7 @@ export function amountReport(t: NmrTrace, o: AmountInput): Report {
       ...(beside.length ? [`The spectrum doesn\u2019t come down between this signal and ${beside.length === 1 ? "the one" : "those"} at ${listOfPpm(beside.map((q) => q.at), nucleus)}, so a part of its integral is counted there. Together they give ${given((s.row.area + beside.reduce((sum, q) => sum + q.area, 0)) / s.row.area)}. ${drag} all of them with \u201cMarks a signal\u201d to use them as one.`] : []),
       ...(mine.ends.length ? [`The spectrum hasn\u2019t come down at the end of this signal, at ${listOfPpm(mine.ends, nucleus)}, as if a broad one lay under it, such as that of bound ligands. About ${(100 * mine.lost).toFixed(0)}% more than its integral is outside. ${drag} all of it with \u201cMarks a signal\u201d.`] : []),
       ...(its.by.length || its.ends.length ? ["The signal of the standard isn\u2019t clear of what is beside it, so its integral isn\u2019t sure, and all amounts are off by as much. Take another signal of it, if there is one."] : []),
-      ...(o.dots ? ["Ligands bound to dots have broad signals. If those lie under others, or are too broad to see, the number comes out too small."] : []),
+      ...(o.dots ? ["Ligands bound to particles have broad signals. If those lie under others, or are too broad to see, the number comes out too small."] : []),
     ],
     sources: [CITE.bharti],
     written: { result: written, method: [{ text: `Amounts were determined by quantitative ${nucleusText(nucleus)} NMR (qNMR), from the integrals of the signals relative to those of an internal standard.`, cites: [CITE.bharti] }] },

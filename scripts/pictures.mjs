@@ -64,7 +64,7 @@ async function turn(page, row, key) {
   await page.locator(`${row} [data-key="${key}"]`).evaluate((b) => b.ariaPressed === "true" || b.click());
   await page.waitForSelector(`${row} [data-key="${key}"][aria-pressed=true]`, { state: "attached" });
 }
-const tool = (page, key) => turn(page, ":is(#tools, #analyse)", key);
+const tool = (page, key) => turn(page, ":is(#tools, #more-tools, #analyse)", key);
 const tab = (page, key) => turn(page, "#tabs", key);
 
 /** Give controls a value, by their selectors, also where they aren't in view. Several values go to the first, the second and so on that a selector finds. */
@@ -314,12 +314,24 @@ async function equations(page) {
   }
 }
 
+/** Made-up absorption spectra of an indicator with a pKa of 7.1, at seven values of pH. */
+function indicator() {
+  const band = (nm, at, width) => Math.exp(-4 * Math.LN2 * (((1239.84 / nm - 1239.84 / at) / width) ** 2));
+  const acid = (nm) => 0.52 * band(nm, 433, 0.52) + 0.5 * band(nm, 300, 0.75);
+  const base = (nm) => 0.93 * band(nm, 616, 0.27) + 0.25 * band(nm, 574, 0.28) + 0.24 * band(nm, 397, 0.5) + 0.45 * band(nm, 300, 0.6);
+  const all = [5.8, 6.4, 6.8, 7.1, 7.4, 7.8, 8.6];
+  const rows = Array.from({ length: 176 }, (_, i) => 370 + 2 * i).map((nm) => [nm, ...all.map((pH) => 1 / (1 + 10 ** (7.1 - pH))).map((part) => ((1 - part) * acid(nm) + part * base(nm)).toFixed(5))].join());
+  return [["Wavelength (nm)", ...all.map((pH) => `pH ${pH}`)].join(), ...rows].join("\n");
+}
+
 const pictures = {
   async screenshot() {
     const page = await open();
-    await example(page, "spectra");
+    await give(page, { "indicator.csv": indicator() });
+    await set(page, { "#list li select": Array(7).fill("absorption") });
     await tool(page, "peaks");
-    await press(page, "#answer tbody input[type=checkbox]", 2);
+    await pick(page, "pH 8.6");
+    await press(page, "#answer tbody input[type=checkbox]", 1);
     return view(page);
   },
 
@@ -568,7 +580,7 @@ const pictures = {
     await tool(sphere, "yield");
     await choose(sphere, "sphere");
     await press(sphere, "#example-sphere");
-    for (const [from, to] of [[/^Sphere.*/, "Empty sphere"], [/^Dots beside.*/, "Beside the beam"], [/^Dots in.*/, "In the beam"]]) await rename(sphere, from, to);
+    for (const [from, to] of [[/^Sphere.*/, "Empty sphere"], [/^Sample beside.*/, "Beside the beam"], [/^Sample in.*/, "In the beam"]]) await rename(sphere, from, to);
     return beside(1662, 632, await saved(raman, 8.3, 831), await saved(sphere, 8.3, 831));
   },
 
@@ -577,11 +589,11 @@ const pictures = {
     for (const key of ["crystals", "pattern"]) {
       const page = await open(819, 2600, 1.1);
       await example(page, "xrd");
-      await rename(page, /^CdSe dots.*/, "CdSe dots");
+      await rename(page, /^Titania,.*/, "Titania as made");
       await rename(page, /.*after heating.*/, "after heating");
       await tool(page, "crystals");
       const patterns = await page.locator("#measure select").first().evaluate((s) => [...s.options].map((o) => o.value));
-      for (const [pattern, ...names] of [[patterns[0], "CdSe, zinc blende"], [patterns[1], "CdSe, wurtzite", "CdSe, zinc blende"]]) {
+      for (const [pattern, ...names] of [[patterns[0], "TiO_{2}, anatase"], [patterns[1], "TiO_{2}, rutile", "TiO_{2}, anatase"]]) {
         await set(page, { "#measure select": pattern });
         for (const name of names) await set(page, { [`#answer [data-crystal="${name}"]`]: true });
       }
@@ -679,6 +691,28 @@ const pictures = {
     await panel(page);
     await only(page, 0, 1, 2, 3);
     await tool(page, "rates");
+    return saved(page);
+  },
+
+  async tafel() {
+    const page = await open();
+    await example(page, "cv");
+    await tool(page, "tafel");
+    await press(page, "#example-tafel");
+    await only(page, 4, 5);
+    await rename(page);
+    return saved(page);
+  },
+
+  async batteries() {
+    const page = await open();
+    await example(page, "bat");
+    await rename(page);
+    await tool(page, "battery");
+    await panel(page);
+    await only(page, 0, 1);
+    await tool(page, "battery");
+    await choose(page, "cycles");
     return saved(page);
   },
 

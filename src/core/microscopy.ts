@@ -592,7 +592,7 @@ function aboutMicrographs(pictures: Picture[]): Sentence[] {
 }
 
 /** What a caption calls the sample. */
-export const sampleOf = (p: Pick<Picture, "recorded" | "zUnit">): string => (!p.recorded.simulated ? "[sample]" : isProbe(p) ? "a simulated sample" : "simulated quantum dots");
+export const sampleOf = (p: Pick<Picture, "recorded" | "zUnit">): string => (!p.recorded.simulated ? "[sample]" : isProbe(p) ? "a simulated sample" : "simulated nanoparticles");
 
 /** "TEM micrograph of [sample]. Scale bar, 50 nm." */
 export function pictureCaption(p: Picture, o: { shows: "picture" | "pattern"; bar?: number; inset: boolean; /** A colour bar stands beside the picture. */ key?: boolean; /** How many particles are outlined, or "some" when others lie outside the part shown. */ outlined: number | "some"; named?: string }): string {

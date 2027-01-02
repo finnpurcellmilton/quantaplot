@@ -6,7 +6,7 @@
 
 - **Puts micrographs in figures.** TEM, STEM and SEM pictures open with the scale that is in the file, and get a scale bar in the emptiest corner. For a PNG or a scan, draw along the bar that is printed on it. Change the brightness and contrast, zoom to a part, and put pictures, histograms and spectra side by side as panels.
 
-![A simulated micrograph of quantum dots with an outline around each and a scale bar. Beside it are the choices for the search, and the mean and median diameter](micrographs.png)
+![A simulated micrograph of nanoparticles with an outline around each and a scale bar. Beside it are the choices for the search, and the mean and median diameter](micrographs.png)
 
 - **Particle sizes.** It finds the particles, cuts touching ones apart, and outlines each. In crowded or grainy pictures, such as those of quantum dots at high magnification, it looks for roundish particles one by one. Click to remove a wrong one or add one that was missed. What was seen and not counted has a dashed circle, with the reason. You get the mean and standard deviation, the median, and a histogram with a normal or log-normal curve, from one picture or several together. Choose the colour of its columns, for example the one that the sample has in the other panels. Length and width are there for rods.
 - **Distances and line profiles.** Draw a line to measure along it, or to plot the brightness. If there are fringes, you get their spacing.

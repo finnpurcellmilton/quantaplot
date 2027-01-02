@@ -237,12 +237,12 @@ describe("amounts", () => {
   it("come from areas and what they stand for", () => {
     const r = amountReport(t, { sample: { row: at(5.35), n: 2 }, standard: { row: at(6.09), n: 3, name: "1,3,5-trimethoxybenzene" }, concentration: 10, dots: 20 });
     const value = (name: string) => Number.parseFloat(r.results.find((q) => q.name === name)!.value);
-    // 0.4 molecules for each one of the standard: 4 mmol/L, and 200 for each dot
+    // 0.4 molecules for each one of the standard: 4 mmol/L, and 200 for each particle
     expect(Math.abs(value("Molecules for each one of the standard") - 0.4)).toBeLessThan(0.02);
     expect(Math.abs(value("Concentration") - 4)).toBeLessThan(0.2);
-    expect(Math.abs(value("Ligands for each dot") - 200)).toBeLessThan(10);
+    expect(Math.abs(value("Ligands for each particle") - 200)).toBeLessThan(10);
     expect(r.cautions!.join(" ")).toContain("doesn\u2019t say how long");
-    expect(r.written!.result).toMatch(/^The \^\{1\}H NMR spectrum of .*, with 1,3,5-trimethoxybenzene as the internal standard, gives a concentration of [34][\d.]* mmol\/L and \d+ ligands per quantum dot\.$/);
+    expect(r.written!.result).toMatch(/^The \^\{1\}H NMR spectrum of .*, with 1,3,5-trimethoxybenzene as the internal standard, gives a concentration of [34][\d.]* mmol\/L and \d+ ligands per particle\.$/);
     const alone = amountReport(t, { sample: { row: at(5.35), n: 2 }, standard: { row: at(6.09), n: 3, name: "" } });
     expect(alone.written!.result).toMatch(/with \[standard\] as the internal standard, gives a molar ratio of 0\.[34]\d* to the standard\.$/);
   });

@@ -2,6 +2,7 @@ import { asElectric, referenceFrom } from "../core/currents";
 import { cyclesIn, rateIn } from "../core/sweeps";
 import { ReadError, tidy, type Recorded, type Spectrum } from "../core/types";
 import { baseName, falling, left, rateText, strictlyMonotonic } from "./columns";
+import { batteryTrace } from "./battery";
 import { beginnings, impedanceSpectrum } from "./impedance";
 import { isEven, isHeld } from "./electrode";
 import { wholeTrace, type Info, type OpenFile, type TraceInfo } from "./openreadout";
@@ -39,6 +40,11 @@ export async function readPotentiostat(file: OpenFile, info: Info, source: strin
     const cells = impedances(read, technique, `${base}${info.traces!.filter((q) => q.channels.some((c) => c.name === "z_real")).length > 1 ? ` (${t.name.toLowerCase()})` : ""}`, source, recorded);
     if (cells.length) {
       out.push(...cells);
+      continue;
+    }
+    const cell = battery(read, technique, `${base}${info.traces!.length > 1 ? ` (${t.name.toLowerCase()})` : ""}`, source, recorded);
+    if (cell) {
+      out.push(cell);
       continue;
     }
     const made = plotted(read, technique);
@@ -111,6 +117,21 @@ function impedances(read: Read & { unit(name: string): string }, technique: stri
   return parts.map((p, k) => impedanceSpectrum({ name: parts.length < 2 ? name : byVolts ? `${name}, ${means[k].replace("-", "\u2212")} V` : `${name} (${k + 1})`, f: p.map((i) => f[i]), re: p.map((i) => re[i]), im: p.map((i) => (neg ? neg[i] : -im![i])) }, source, recorded));
 }
 
+/** A battery that was charged and discharged. Some files give the charge of each reading in place of the current. */
+function battery(read: Read & { unit(name: string): string }, technique: string, name: string, source: string, recorded: Recorded): Spectrum | null {
+  const [time, dq] = [read("time"), read("dq")];
+  const volts = POTENTIAL.map(read).find((v) => v?.some(Number.isFinite));
+  const i = CURRENT.find((n) => read(n)?.some(Number.isFinite));
+  if (SWEPT.test(technique) || !time || !volts || !(i || (dq && read.unit("dq") === "mA\u00b7h"))) return null;
+  const t = Float64Array.from(time, (v) => v / 3600);
+  const by = i ? (read.unit(i) === "mA" ? 1e-3 : 1) : 1e-3;
+  const amps = i ? Float64Array.from(read(i)!, (v) => v * by) : Float64Array.from(dq!, (v, k) => (k && t[k] > t[k - 1] ? (v * by) / (t[k] - t[k - 1]) : 0));
+  const charge = read.unit("charge") === "mA\u00b7h" && read("charge");
+  return batteryTrace({ name, source, t, volts: Float64Array.from(volts), amps, counts: charge ? [[Float64Array.from(charge, (v) => v / 1000)]] : [], both: !/battery|limitation|modulo bat/i.test(technique), ...(Object.keys(recorded).length && { recorded }) });
+}
+
+const SWEPT = /voltammetry|linear sweep|\b(CV|LSV|CVA)\b/i;
+
 /** What to plot against what. */
 function plotted(read: Read & { unit(name: string): string }, technique: string): { x: number[]; y: number[]; xTitle: string; yTitle: string; swept?: boolean } | null {
   const first = (names: string[]) => names.find((n) => read(n)?.some(Number.isFinite));
@@ -127,7 +148,7 @@ function plotted(read: Read & { unit(name: string): string }, technique: string)
   if (!e) return asTime(i, "Current");
   const [es, is] = [read(e)!, read(i)!];
   const [holdsI, holdsE] = [/galvano|potentiometry|constant current|battery|modulo|open circuit/i.test(technique), /amperometry|coulometry|potentiostatic/i.test(technique)];
-  if (/voltammetry|linear sweep|\b(CV|LSV|CVA)\b/i.test(technique) || (!holdsI && !holdsE && time && isEven(time, es))) {
+  if (SWEPT.test(technique) || (!holdsI && !holdsE && time && isEven(time, es))) {
     return { x: es, y: is, xTitle: `Potential (${read.unit(e)})`, yTitle: `Current (${read.unit(i)})`, swept: true };
   }
   return holdsE || (!holdsI && !isHeld(is, 0.01) && isHeld(es, 0, 0.005)) ? asTime(i, "Current") : asTime(e, "Potential");

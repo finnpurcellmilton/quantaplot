@@ -18,7 +18,7 @@ You get four spectra, of a solution of quantum dots and of a dye to compare it w
 2. Press **Open files** and choose the four spectra. Dropping them on the page works too.
 3. Look at the list on the left. Under each name stands what was measured: two spectra are **Absorption** and two are **Emission**. If this is ever wrong for a file of your own, change it there first, because the tools go by it.
 
-The dye absorbs in a band near 530 nm. The dots have no band. They absorb more and more towards the blue, as many kinds of quantum dots do. **Dot size** needs a band and **Band gap** a straight edge, so neither gives a number here. That is no mistake of yours. [What to use instead](five-weeks.md#2-see-where-the-dots-begin-to-absorb).
+The dye absorbs in a band near 530 nm. The dots have no band. They absorb more and more towards the blue, as many kinds of quantum dots do. Two tools for such samples are under **More tools**. **Dot size** needs a band and **Band gap** a straight edge, so neither gives a number here. That is no mistake of yours. [What to use instead](five-weeks.md#2-see-where-the-dots-begin-to-absorb).
 
 All four reach the same height, although nobody made them equally strong. The line under the figure says why: **Normalised, because these traces are in different units.** You can compare the shapes and places of these bands, but not their heights.
 

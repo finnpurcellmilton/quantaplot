@@ -105,11 +105,11 @@ export interface ManyHost {
 }
 
 /** What only changes how a measurement looks on the page. */
-const LOOKS = new Set(["trace", "drag", "all", "write", "lines", "on", "cells", "prompt", "names", "named", "show", "near"]);
+const LOOKS = new Set(["trace", "drag", "all", "write", "lines", "on", "cells", "prompt", "names", "named", "show", "shown", "near"]);
 /** Names of peaks count, because they go into the results. */
 const NAMED = new Set(["runs", "heat", "weight"]);
 /** For these tools the program chooses something for the first trace that has to be the same for all, or the columns wouldn't match. */
-const SAME: Record<string, string[]> = { bands: ["n", "shape", "baseline"], formula: ["near"], life: ["n", "shape"], circuit: ["layout", "cpe", "diffusion"], states: ["way", "ways"], dots: ["otherwise"], peaks: [], runs: ["at"], heat: ["at"], weight: ["at"], redox: ["at", "cycle"], xpeaks: ["at"] };
+const SAME: Record<string, string[]> = { bands: ["n", "shape", "baseline"], formula: ["near"], life: ["n", "shape"], circuit: ["layout", "cpe", "diffusion"], states: ["way", "ways"], dots: ["otherwise"], peaks: [], runs: ["at"], heat: ["at"], weight: ["at"], redox: ["at", "cycle"], tafel: ["reaction"], battery: ["per"], xpeaks: ["at"] };
 const MODELS: Record<string, [string, string]> = { bands: ["band", "bands"], life: ["lifetime", "lifetimes"], states: ["state", "states"] };
 /** So long may the page be busy at a time, in ms. */
 const TURN = 30;

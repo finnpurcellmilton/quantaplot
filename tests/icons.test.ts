@@ -14,7 +14,7 @@ const tools = (file: string) => all(text(file).match(/const TOOLS[^=]*= \[(.*?)^
 describe("the icons", () => {
   test("are there for every tool, every kind of note and every button that asks for one", () => {
     const wanted = {
-      "#tools [data-key=": tools("measure.ts").filter((t) => t !== "sphere"), // which is a part of "Quantum yield"
+      ":is(#tools, #more-tools) [data-key=": tools("measure.ts").filter((t) => t !== "sphere"), // which is a part of "Quantum yield"
       ".tools [data-key=": tools("micrographs.ts"),
       "[data-kind=": all(text("notes.ts").match(/const NAMES[^=]*= \{(.*?)\};/s)![1], /(\w+): /g),
       "[data-icon=": [...all(text("../../index.html"), /data-icon="(\w+)"/g), ...["sides.ts", "jump.ts"].flatMap((f) => all(text(f), /^ {2}\[".*, "(\w+)"\],$/gm))],

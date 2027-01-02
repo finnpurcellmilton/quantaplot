@@ -8,7 +8,7 @@ export function factorial(x: number): number {
 /* A sum in the working is written for people: with units, brackets, roots and logarithms, and with words before it. */
 
 /** What a unit comes to in m, kg and s, so that nm, kPa and J/K fit together. */
-const UNITS: Record<string, number> = { m: 1, g: 1e-3, s: 1, min: 60, h: 3600, A: 1, V: 1, W: 1, J: 1, K: 1, C: 1, F: 1, S: 1, T: 1, G: 1e-4, "\u03a9": 1, Hz: 1, Pa: 1, eV: 1, mol: 1, L: 1e-3, M: 1e3, "\u00c5": 1e-10, "\u00b0": 1, "\u00b0C": 1, deg: 1, rad: 1, AU: 1, counts: 1, pixels: 1, "%": 1e-2, ppm: 1e-6 };
+const UNITS: Record<string, number> = { m: 1, g: 1e-3, s: 1, min: 60, h: 3600, Ah: 3600, Wh: 3600, A: 1, V: 1, W: 1, J: 1, K: 1, C: 1, F: 1, S: 1, T: 1, G: 1e-4, "\u03a9": 1, Hz: 1, Pa: 1, eV: 1, mol: 1, L: 1e-3, M: 1e3, "\u00c5": 1e-10, "\u00b0": 1, "\u00b0C": 1, deg: 1, rad: 1, AU: 1, counts: 1, pixels: 1, "%": 1e-2, ppm: 1e-6 };
 const TIMES: Record<string, number> = { f: 1e-15, p: 1e-12, n: 1e-9, "\u03bc": 1e-6, m: 1e-3, c: 1e-2, k: 1e3, M: 1e6 };
 const NAME = `[${Object.keys(TIMES).join("")}]?(?:${Object.keys(UNITS).sort((a, b) => b.length - a.length).join("|")})(?![\\p{L}\\d])`;
 const ONE = `${NAME}(?:\\^-?\\d+)?`;

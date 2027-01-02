@@ -38,6 +38,7 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | make the letters larger | **Settings**, **Text (pt)** |
 | give all my figures the same style | **Settings**, **Save this style for other figures** |
 | take a step back | **Undo**, above the figure |
+| use Quantaplot without the internet | **Keep Quantaplot on this computer**, on the page that you see before you open a file. [More](figures.md#without-the-internet) |
 
 [More about figures](figures.md)
 
@@ -67,8 +68,9 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | --- | --- |
 | get the position, height and width (FWHM) of a peak | **Tools**, **Peaks** |
 | separate bands that overlap (peak fitting, deconvolution) | **Tools**, **Fit bands**. For XPS, **Fit peaks** |
-| make a Tauc plot, get a band gap | **Tools**, **Band gap** |
-| get the size of quantum dots from a spectrum | **Tools**, **Dot size** |
+| see the tools for my field at once | Tick it under **What do you work on?**, in **More tools** or on the start page. [More about it](areas.md) |
+| make a Tauc plot, get a band gap | **Tools**, **Band gap**. It can be under **More tools** |
+| get the size of quantum dots from a spectrum | **Tools**, **More tools**, **Dot size** |
 | measure a quantum yield | **Tools**, **Quantum yield**. [Step by step](first-day.md#5-measure-a-quantum-yield) |
 | measure an absolute quantum yield, in an integrating sphere | **Tools**, **Quantum yield**, and **In an integrating sphere** next to **Measured** |
 | get a Stokes shift | **Tools**, **Stokes shift** |
@@ -83,7 +85,7 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | get an activation energy | **Tools**, **Series**, **Activation energy (Arrhenius)**, if you changed the temperature |
 | fit an equation of my own | **Tools**, **Fit a formula** |
 | get a fluorescence lifetime | **Tools**, **Lifetime** |
-| get a Förster distance (FRET) | **Tools**, **Energy transfer** |
+| get a Förster distance (FRET) | **Tools**, **More tools**, **Energy transfer** |
 | make a contour map of excitation and emission (EEM) | **Tools**, **Map and 3D** |
 | get a g-factor from CD | **Tools**, **g-factor** |
 | list NMR signals with multiplicity, coupling constants (*J*) and integrals | **Tools**, **Signals** |
@@ -92,6 +94,8 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | see which shifts belong together in 2D NMR (COSY, HSQC, HMBC) | **Tools**, **Cross peaks** |
 | get peak areas from HPLC or GC | **Tools**, **Peaks and areas** |
 | see if a redox couple is reversible | **Tools**, **Redox peaks**, which gives the peak separation and the ratio of the two currents |
+| get the overpotential or the Tafel slope of a catalyst (HER, OER) | **Tools**, **Tafel slope** |
+| get the capacity and the coulombic efficiency of a battery | **Tools**, **Battery cycles** |
 | get the efficiency and the fill factor of a solar cell | **Tools**, **Solar cell** |
 | fit an impedance spectrum (EIS, Nyquist plot, equivalent circuit) | **Tools**, **Fit a circuit**. Look at **Check the data** first: it says whether the readings can be trusted (Kramers–Kronig) |
 | get a diffusion coefficient | **Tools**, **Scan rates** for voltammograms, **Diffusion** for NMR (DOSY) |

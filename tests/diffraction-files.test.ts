@@ -109,6 +109,52 @@ describe("files of Bruker and Siemens diffractometers", () => {
     });
     isPattern((await read("a.brml", file))[0]);
   });
+
+  /** A scan as newer programs write it, which say what stands in each column. */
+  const scanOf = (rows: string, views: string, axes = "") =>
+    `<?xml version="1.0"?><RawData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><FixedInformation><TubeMaterial>Cu</TubeMaterial><WaveLengthAlpha1 Value="1.5406"/><WaveLengthAlpha2 Value="1.54439"/></FixedInformation><DataRoutes><DataRoute><ScanInformation><TimePerStep>1</TimePerStep><ScanAxes>${axes}</ScanAxes></ScanInformation><DataViews><RawDataView xsi:type="FixedRawDataView" Start="0" Length="1" LogicName="MeasuredTime"/><RawDataView xsi:type="FixedRawDataView" Start="1" Length="1" LogicName="AbsorptionFactor"/>${views}</DataViews>${rows}</DataRoute></DataRoutes></RawData>`;
+  const turned = (...fields: [string, string][]) => `<RawDataView xsi:type="VaryingRawDataView" Start="2" Length="${fields.length}"><Varying LogicName="ScanAxes">${fields.map(([name, seen]) => `<FieldDefinitions FieldName="${name}"><VisibleName>${seen}</VisibleName></FieldDefinitions>`).join("")}</Varying></RawDataView>`;
+  const space = (at: number, n = 3) => `<RawDataView xsi:type="VaryingRawDataView" Start="${at}" Length="${n}"><Varying LogicName="RecSpace"><FieldDefinitions FieldName="RecSpX"/></Varying></RawDataView>`;
+  const recorded = (at: number, n = 1) => `<RawDataView xsi:type="RecordedRawDataView" Start="${at}" Length="${n}"><Recording LogicName="ScanCounter1"/></RawDataView>`;
+
+  it("takes the counts of .brml from the column that the file names, not from a place in reciprocal space", async () => {
+    // the attenuator's factor is in the counts already
+    const rows = angles.map((x, i) => `<Datum>1,${counts[i] > 500 ? 8.3 : 1},${x},${x / 2},${-0.14 + i / 9000},0,${2 + i / 900},${counts[i]}</Datum>`).join("");
+    isPattern((await read("a.brml", zipped({ "Experiment0/RawData0.xml": scanOf(rows, turned(["TwoTheta", "2Theta"], ["Theta", "Omega"]) + space(4) + recorded(7)) })))[0]);
+  });
+
+  it("takes a rocking curve in .brml for no pattern", async () => {
+    const rows = angles.map((x, i) => `<Datum>1,1,${x},${counts[i]}</Datum>`).join("");
+    const [t] = await read("a.brml", zipped({ "Experiment0/RawData0.xml": scanOf(rows, turned(["Theta", "Omega"]) + recorded(3)) }));
+    expect(t).toMatchObject({ kind: "other", xTitle: "Omega (\u00b0)" });
+    close(t.y, counts, 0.01);
+  });
+
+  it("reads the scans of a detector that stood still, as for a map of reciprocal space", async () => {
+    const axes = `<ScanAxisInfo AxisName="TwoTheta"><Reference>20</Reference><Start>-0</Start><Stop>${0.5 * counts.length}</Stop><Increment>0.5</Increment></ScanAxisInfo>`;
+    const one = scanOf(`<Datum>10,1,35.2,-0.28,0,5.25,${counts.join(",")}</Datum>`, turned(["TwoTheta", "2Theta"]) + space(3, 3 * counts.length + 3) + recorded(6, counts.length), axes);
+    const got = await read("a.brml", zipped({ "Experiment0/RawData0.xml": one, "Experiment0/RawData1.xml": one }));
+    expect(got.length).toBe(2);
+    got.forEach((t) => isPattern(t));
+  });
+
+  const ranged = (n: number, step: number, size: number) =>
+    join(
+      bytes(61, (_, text) => text(0, "RAW4.00")),
+      bytes(120, (v, text) => (v.setUint32(0, 30, true), v.setUint32(4, 120, true), v.setFloat64(80, 1.5406, true), v.setFloat64(88, 1.54439, true), text(116, "Cu"))),
+      bytes(160, (v, text) => (text(32, "Locked Coupled"), v.setFloat64(72, 20, true), v.setFloat64(80, step, true), v.setUint32(88, n, true), v.setFloat32(92, 1, true), v.setUint32(136, size, true))),
+    );
+
+  it("reads .raw of the fourth kind that keeps another number beside each reading", async () => {
+    const pairs = bytes(8 * counts.length, (v) => counts.forEach((c, i) => (v.setFloat32(8 * i, c, true), v.setUint32(8 * i + 4, 1, true))));
+    isPattern((await read("a.raw", join(ranged(counts.length, 0.5, 8), pairs)))[0]);
+  });
+
+  it("keeps the angles of a long scan right to its end", async () => {
+    const [n, step] = [7000, 0.010520349];
+    const [t] = await read("a.raw", join(ranged(n, step, 4), floats(Array.from({ length: n }, (_, i) => i % 50))));
+    expect(Math.abs(t.x[n - 1] - (20 + (n - 1) * step))).toBeLessThan(2e-5);
+  });
 });
 
 describe("files of PANalytical, Philips and Rigaku diffractometers", () => {
@@ -146,6 +192,22 @@ describe("files of PANalytical, Philips and Rigaku diffractometers", () => {
     expect((await read("a.ras", ras.replace("1.544414", "0.000000")))[0].radiation).toMatchObject({ tube: "Cu", second: undefined });
     isPattern((await read("a.rasx", zipped({ "root.xml": "<x/>", "Data0/MesurementConditions0.xml": "<x><TargetName>Cu</TargetName><WavelengthKalpha1>1.540593</WavelengthKalpha1><WavelengthKalpha2>1.544414</WavelengthKalpha2></x>", "Data0/Profile0.txt": angles.map((x, i) => `${x}\t${counts[i]}\t1`).join("\n") })))[0]);
     isPattern((await read("a.asc", asc))[0]);
+  });
+
+  it("says what was turned in a .rasx, and its unit", async () => {
+    const about = (axis: string, unit = "counts") => `<x><TargetName>Cu</TargetName><WavelengthKalpha1>1.540593</WavelengthKalpha1><WavelengthKalpha2>1.544414</WavelengthKalpha2><ScanInformation><AxisName>${axis}</AxisName><Start>20</Start><Stop>50</Stop><Speed>2.5</Speed><SpeedUnit>sec</SpeedUnit><IntensityUnit>${unit}</IntensityUnit></ScanInformation></x>`;
+    const file = (from: number, xml: string, n = counts.length) => zipped({ "Data0/MesurementConditions0.xml": xml, "Data0/Profile0.txt": angles.slice(0, n).map((x, i) => `${x + from}\t${counts[i]}\t1`).join("\n") });
+    const [t] = await read("a.rasx", file(0, about("TwoThetaTheta", "cps")));
+    isPattern(t);
+    expect(t).toMatchObject({ yUnit: "counts/s", recorded: { averaging: "2.5 s" }, warnings: [] });
+    // turned about the normal of the surface, and by angles that no pattern has
+    expect((await read("a.rasx", file(-60, about("Phi"))))[0]).toMatchObject({ kind: "other", xTitle: "Phi (\u00b0)" });
+    expect((await read("a.rasx", file(0, about("TwoThetaTheta"), 40)))[0].warnings.join()).toContain("goes to 50");
+  });
+
+  it("takes an attenuator of 0 for none", async () => {
+    const [top] = ras.split("*RAS_INT_START");
+    isPattern((await read("a.ras", `${top}*RAS_INT_START\n${angles.map((x, i) => `${x} ${counts[i]} 0.0000`).join("\n")}\n*RAS_INT_END\n`))[0]);
   });
 
   it("leaves the readings of a copy that broke off at their angles, and says so", async () => {

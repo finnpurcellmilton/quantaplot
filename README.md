@@ -2,29 +2,30 @@
 
 **Plot and measure the data of a chemistry lab in your browser.** Drop in files as the instruments saved them, measure with the working shown, and take the figure, its caption and the methods text to Word.
 
-**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)** · [Your first day](docs/first-day.md) · [How do I …?](docs/how-do-i.md) · [Guide](docs/README.md) · [Changes](CHANGELOG.md) · [Report a problem](https://github.com/finnpurcellmilton/quantaplot/issues/new/choose)
+**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)** · [Your first day](docs/first-day.md) · [How do I …?](docs/how-do-i.md) · [By what you work on](docs/areas.md) · [Guide](docs/README.md) · [Changes](CHANGELOG.md) · [Report a problem](https://github.com/finnpurcellmilton/quantaplot/issues/new/choose)
 
 It is free and open source, there is nothing to install, and [your files stay on your computer](#your-data). It needs Chrome 111, Edge 111, Firefox 127, Safari 18.4 or a newer version. If you have no file at hand, the start page has simulated ones of nineteen kinds to try.
 
-![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peaks in a table beside the figure and the working under it](docs/screenshot.png)
+![Quantaplot showing simulated absorption spectra of an indicator at seven values of pH, with the peaks of one of them in a table beside the figure and the working under it](docs/screenshot.png)
 
 ## What it can do
 
 | Data | Opens | Measures |
 | --- | --- | --- |
-| [Absorption, emission, CD, Raman, infrared](docs/spectra.md) | Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker\*, Thermo\*, Renishaw\* and others | Peaks, overlapping bands, band gaps, quantum yields, g-factors, sizes of quantum dots, energy transfer |
+| [Absorption, emission, CD, Raman, infrared](docs/spectra.md) | Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker, Thermo, Renishaw and others | Peaks, overlapping bands, quantum yields, band gaps, energy transfer, g-factors, sizes of quantum dots |
 | [Series of samples](docs/spectra.md#measuring) | Any of these, or a table | Calibration lines, quenching, rates, binding, pKa, activation energies |
 | [Lifetimes](docs/lifetimes.md) | HORIBA, Edinburgh Instruments\*, text | One to three lifetimes or a smooth spread, with the instrument response |
 | [NMR](docs/nmr.md) | Bruker, Varian, JEOL, JCAMP-DX | Phase and baseline, shifts, couplings, integrals, COSY, HSQC, HMBC, DOSY |
 | [HPLC and GC](docs/chromatography.md) | Agilent, Shimadzu, Chromeleon, Empower, AIA | Areas, resolution, plate numbers, calibration |
-| [Voltammograms, solar cells](docs/electrochemistry.md) | BioLogic, Gamry, Autolab, text | Half-wave potentials, diffusion coefficients, HOMO and LUMO, efficiencies |
+| [Voltammograms, catalysts, solar cells](docs/electrochemistry.md) | BioLogic, Gamry, Autolab, text | Half-wave potentials, diffusion coefficients, HOMO and LUMO, overpotentials, Tafel slopes, efficiencies |
+| [Batteries](docs/electrochemistry.md#batteries) | Neware, Arbin, Maccor, Landt and others, BioLogic | Capacities, coulombic efficiencies, capacity retention |
 | [Impedance](docs/impedance.md) | BioLogic, Gamry, ZPlot, CH Instruments, text | Nyquist and Bode plots, the Kramers–Kronig check, fits with circuits |
 | [DSC and TGA](docs/thermal.md) | NETZSCH, TA Instruments, text exports of others | Glass transitions, melting, crystallinity, mass losses |
 | [Light scattering](docs/scattering.md) | Zetasizer, Litesizer | Sizes, zeta potentials, isoelectric points |
 | [Gas adsorption](docs/adsorption.md) | Micromeritics, Quantachrome, AIF, reports of others | Surface areas (BET), t-plots, pore sizes (BJH) |
 | [XPS](docs/xps.md) | VAMAS, PHI, Thermo\*, and text of SPECS, Scienta and CasaXPS | Elements, charge correction, fitted peaks, atomic percentages |
-| [Powder diffraction](docs/diffraction.md) | Bruker, PANalytical\*, Rigaku\* and others, CIF | Crystallite sizes, phases, fits of the whole pattern (Rietveld) |
-| [Electron micrographs, EDX](docs/microscopy.md) | Gatan, FEI, TIFF, MRC\* | Particle sizes, lattice spacings, elements |
+| [Powder diffraction](docs/diffraction.md) | Bruker, PANalytical, Rigaku and others, CIF | Crystallite sizes, phases, fits of the whole pattern (Rietveld) |
+| [Electron micrographs, EDX](docs/microscopy.md) | Gatan, FEI, TIFF, MRC | Particle sizes, lattice spacings, elements |
 | [AFM images](docs/microscopy.md#afm-images) | Bruker, Asylum, JPK, Nanosurf, Nanonis, Gwyddion and others | Steps, roughness, heights of particles |
 | [Tables](docs/figures.md#bar-charts) | Excel, CSV, Origin projects, cells you paste | Bar charts with error bars |
 
@@ -33,6 +34,7 @@ It is free and open source, there is nothing to install, and [your files stay on
 When a table doesn't say what its columns hold, you see what was guessed, and [can correct it](docs/files.md#how-a-file-was-read) for all files of that kind.
 
 - **Figures at the size of the journal.** [Several panels](docs/figures.md), two axes, insets, notes, breaks, contour maps and 3D plots, saved as PNG, TIFF, SVG or PDF.
+- **For your field.** Say what you work on, such as metal complexes, MOFs or quantum dots, and [the tools for it](docs/areas.md) stand with the others. The rest stays out of the way.
 - **Many files at once.** Measure one sample and [do the same with all the others](docs/many.md). One table holds the results, and marks what failed or stands out.
 - **A formula of your own.** [Type it](docs/formula.md), and it is fitted to a trace or a series, with error bars and without start values.
 - **The working is shown.** Every answer is written out line by line with your numbers, so you can check it with a calculator. What was left out, and what makes an answer doubtful, stands beside it.
@@ -48,6 +50,10 @@ Check for yourself. `npm run validate` measures data whose answers are known: ce
 The readers and the measurements were also compared with instrument software, other programs and real files. [These tables](docs/checks.md) say how far they agree, and where they don't. Even so, look at the plot and the working before you publish a number, and read the notes at the end of each page of the guide.
 
 If a version gave wrong numbers, the [list of changes](CHANGELOG.md) says so under "Corrected".
+
+## Without the internet
+
+Is there no internet in the lab, or at the instrument? Open the page once where there is some, and press **Keep Quantaplot on this computer**. It then opens without, and reads the same files. [More about it](docs/figures.md#without-the-internet).
 
 ## Your data
 

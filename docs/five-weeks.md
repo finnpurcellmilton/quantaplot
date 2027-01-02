@@ -35,7 +35,7 @@ If your spectra have other names already, click a name in the list on the page a
 
 Open all twenty files of the folder "Zinc". They are three kinds of dots, made with 0, 20 and 40% zinc, in three batches each, and a dye, rhodamine 6G. Each has an absorption and an emission spectrum.
 
-1. Under **Tools**, press **Band gap**, and choose "Dots Zn 0% a" next to **Trace**.
+1. Under **Tools**, open **More tools** and tick **Quantum dots**. The tools for them then stand with the others, also on your next visit. Press **Band gap** and choose "Dots Zn 0% a" next to **Trace**.
 2. There is no number, only a dash, because this spectrum has no straight edge. That is the right answer. Many small dots have none, and a line drawn along such a curve can give almost any value.
 3. What you get instead is the **Absorption onset**, 2.31 eV. It is where the absorbance reaches 5% of its value at 350 nm.
 4. Press **Do the same for many files**. The onset is at 2.31 eV without zinc, 2.41 eV with 20% and 2.51 eV with 40%. More zinc moves it to the blue.

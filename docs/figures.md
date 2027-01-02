@@ -111,6 +111,14 @@ Open the file of a 3D scan and the map is there. Or plot at least three spectra 
 - Bonds drawn to the middle of a ring in ChemDraw, as in ferrocene, are left out, and a message says so.
 - Write `CuInS_{2}` for a subscript and `cm^{-1}` for a superscript, in names, titles and notes.
 
+### Without the internet
+
+- On the page that you see before you open a file, press "Keep Quantaplot on this computer". It downloads 24 MB, once. From then on the same address opens without the internet, in this browser, and reads the same files.
+- Where there is internet, you always get the newest version. The one that is kept follows by itself, and is used from the next time that you open the page. The version stands at the top of the page and in the methods text.
+- You can also install it with the menu of the browser, as an app with a window of its own. In Chrome and Edge, look for "Install" in the address bar or the menu. In Safari, it is "Add to Dock", or "Add to Home Screen" on an iPhone or iPad.
+- Safari can remove what a page has kept if you don't open the page for a week, unless it was installed like this.
+- "Remove it" on the same page takes it from the computer again. Your saved work isn't touched.
+
 ### Saved and unsaved work
 
 - A saved work file (`.quantaplot`) is text and holds your data, so share it as you would share the data. With micrographs or 2D NMR spectra it can be large.

@@ -142,3 +142,59 @@ export function exampleCv(): Spectrum[] {
     };
   });
 }
+
+export interface Catalyst {
+  /** 1 for an oxidation and \u22121 for a reduction, and the potential at which it would begin without any loss, in V. */
+  up: 1 | -1;
+  start: number;
+  /** In V for a tenfold current, and the overpotential at 10 mA/cm\u00b2, in V. */
+  slope: number;
+  at10: number;
+  /** The current that charges the electrode, in A/cm\u00b2. It has the other sign on the way back. */
+  charge?: number;
+  /** What the solution resists, in \u03a9 cm\u00b2. */
+  ohms?: number;
+  /** A wave of something else before the reaction, such as the oxidation of nickel: where, and its highest current in A/cm\u00b2. */
+  wave?: [at: number, high: number];
+  /** The current that diffusion allows, in A/cm\u00b2. */
+  limit?: number;
+  /** The sweep goes up to this current, in A/cm\u00b2. */
+  to?: number;
+  /** One reading for each so many V. */
+  step?: number;
+}
+
+/** The slow sweep of a catalyst, in V and A/cm\u00b2, in the order of recording. The reaction also runs back near its start, with two electrons. */
+export function polarisation({ up, start, slope, at10, charge = 0, ohms = 0, wave, limit = Infinity, to = 0.05, step = 0.002 }: Catalyst): { e: number[]; i: number[] } {
+  const [es, is]: [number[], number[]] = [[], []];
+  const driven = (eta: number) => {
+    const free = 0.01 * 10 ** ((eta - at10) / slope) * (1 - Math.exp((-2 * F * eta) / RT));
+    return free > 0 ? 1 / (1 / free + 1 / limit) : free;
+  };
+  for (let k = 0; k < 2000; k++) {
+    const e = start + up * (k * step - 0.1);
+    // the more current, the less potential is left to drive it
+    let [low, high] = [-1, 1];
+    for (let q = 0; q < 60; q++) {
+      const mid = (low + high) / 2;
+      if (driven(up * (e - start) - mid * ohms) > mid) low = mid;
+      else high = mid;
+    }
+    const other = wave ? wave[1] / Math.cosh((e - wave[0]) / 0.03) ** 2 : 0;
+    es.push(e);
+    is.push(up * (low + charge + other));
+    if (low > to || low > 0.95 * limit) break;
+  }
+  return { e: es, i: is };
+}
+
+/** Two catalysts that make oxygen from water. The first has nickel in it, which is oxidised before. */
+export function exampleCatalysts(): Spectrum[] {
+  let seed = 23;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+  const two: [string, Partial<Catalyst>][] = [["Nickel catalyst (simulated)", { slope: 0.041, at10: 0.262, wave: [1.38, 0.0015] }], ["Cobalt catalyst (simulated)", { slope: 0.062, at10: 0.338 }]];
+  return two.map(([name, own]) => {
+    const { e, i } = polarisation({ up: 1, start: 1.229, slope: 0.05, at10: 0.3, charge: 2e-5, ohms: 0.15, ...own });
+    return { ...tidy(e, i.map((v) => v * (1 + 0.01 * random()) + 2e-6 * random())), name, source: "Catalyst example", kind: "cv", xUnit: "V", yUnit: "A/cm2", warnings: [], recorded: { scan: "5 mV/s", reference: "RHE", simulated: true } };
+  });
+}

@@ -3,8 +3,10 @@ import { prepare, type Preparable } from "../../src/core/prepare";
 import { diffusionOf, rateFit, redoxOf, type RatePoint } from "../../src/core/redox";
 import type { Way } from "../../src/core/voltammetry";
 import { normal, random } from "../../src/example";
-import { voltammogram, type Cell } from "../../src/example-cv";
-import { between, errors, found, percent, times, type Row } from "../check";
+import { errorOf, exchangeOf, reached, riseOf, tafelOf } from "../../src/core/tafel";
+import { tidy } from "../../src/core/types";
+import { polarisation, voltammogram, type Catalyst, type Cell } from "../../src/example-cv";
+import { between, covered, errors, found, percent, times, type Row } from "../check";
 
 export const title = "Voltammograms";
 export const about = "Worked out from Fick's law of diffusion and the equation of Butler and Volmer, and compared with what theory says about them.";
@@ -48,6 +50,25 @@ export function run(): Row[] {
     if (c) ohmic.push(1000 * (c.half - cell.half));
   });
   const wide = apart.map((v) => v - 58);
+
+  // catalysts with a slope of 30 to 120 mV/decade, whose electrodes are charged as well, and whose solution still resists a little
+  const [slopes, over, exchange]: number[][] = [[], [], []];
+  const inside: boolean[] = [];
+  times(200, (k) => {
+    const slope = pick(0.03, 0.12);
+    const o: Catalyst = { up: k % 2 ? 1 : -1, start: k % 2 ? 1.229 : 0, slope, at10: pick(0.1, 0.2) + slope, charge: 10 ** pick(-5.5, -4.3), ohms: pick(0, 0.3), step: pick(0.001, 0.004) };
+    const { e, i } = polarisation(o);
+    const r = riseOf(tidy(e, i.map((v) => v * (1 + 0.01 * noise()) + 1e-6 * noise())), o.up);
+    if (typeof r === "string") return;
+    const [t, at] = [tafelOf(r, undefined, o.start), reached(r, 0.01)];
+    // what the solution takes at this current is no fault of the reading
+    if (at) over.push(1000 * (o.up * (at.e - o.start) - o.at10 - 0.01 * o.ohms!));
+    if (!t) return;
+    slopes.push(percent(t.slope, slope));
+    inside.push(Math.abs(t.slope - slope) <= 2 * errorOf(t));
+    const x = exchangeOf(t, o.up, o.start);
+    if (x.far <= 3) exchange.push(x.current / (0.01 * 10 ** (-o.at10 / slope)));
+  });
   return [
     found("Redox couples", "24 molecules at four scan rates, noise 0.4%", all, seen, extra, 0.99, 1),
     errors("Half-wave potentials", "the same", half, "mV", 1, 4),
@@ -55,5 +76,9 @@ export function run(): Row[] {
     errors("Peak currents, against Randles and \u0160ev\u010d\u00edk", "the same", high, "%", 0.8, 2),
     errors("Diffusion coefficients from the scan rates", "the 24 molecules", spread, "%", 2, 5),
     errors("Half-wave potentials once a resistance is taken out", "the same molecules behind 500 to 2000 \u03a9", ohmic, "mV", 1, 1.2),
+    errors("Overpotentials at 10 mA cm\u207b\u00b2", "200 catalysts for hydrogen or oxygen, with noise of 1% and a current that charges the electrode", over, "mV", 0.5, 1.5),
+    errors("Tafel slopes", "the same, 30 to 120 mV/decade, with up to 0.3 \u03a9 cm\u00b2 left in the potentials", slopes, "%", 4, 8),
+    covered("Tafel slopes, within twice the error given", "the same", inside, 0.95, 0.85, 1),
+    errors("Exchange current densities, as a factor", "those of the same that are given", exchange.map(Math.log10), "decades", 0.2, 0.5),
   ];
 }

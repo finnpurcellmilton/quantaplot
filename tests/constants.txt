@@ -13,6 +13,8 @@ core/arial.ts CAP: 0.716
 core/bands.ts STRAY: 13 numbers, 7ff865afdd91
 core/bands.ts LOW: 68 numbers, 0087972332c9
 core/bands.ts HIGH: 14 numbers, 2796b65378de
+core/battery.ts FULLER: 1.02
+core/battery.ts LITHIUM: 3860
 core/crystals.ts CRYSTALS: 2409 numbers, 7f9336259a4a
 core/currents.ts SMALLER: 11 numbers, 616149f424ec
 core/currents.ts GIVEN: 11 numbers, 0c84cdcf45a1
@@ -118,23 +120,24 @@ core/sizing.ts AVOGADRO: 6.02214076e+23
 core/sizing.ts KELVIN: 273.15
 core/sizing.ts WATER_INDEX: 1.33
 core/sketch.ts SPARE: 10 numbers, 62d7dc8d2bca
-core/sources.ts CITE: 709 numbers, 7211bb293fcb
+core/sources.ts CITE: 742 numbers, 12f36dd87238
 core/stated.ts EQUATION: 14 numbers, 0f7e13cfdb28
 core/structure.ts BOND: 1.44
 core/surface.ts DOME: 25 numbers, c19c8d558bf7
 core/svgpath.ts QUARTER: 0.5522847498
 core/svgpath.ts TAKES: 10 numbers, 4948f160204b
+core/tafel.ts REACTIONS: 6 numbers, 922a0d58bd96
 core/ticks.ts PARTS: 16 numbers, cd10c9e7d80a
 core/transitions.ts WHOLE: 5 numbers, ff33c3e85902
 core/truetype.ts PART: 5 numbers, bb38b2724b25
 core/units.ts HC_EV_NM: 1239.841984
 core/units.ts KELVIN: 273.15
 core/units.ts COPPER: 1.540593
-core/units.ts X_LABEL: 8 numbers, 818cc34408fa
+core/units.ts X_LABEL: 8 numbers, e50d869dc00c
 core/voltammetry.ts SHAPE: 38 numbers, 058cd6ea3199
-core/work.ts UNITS: 29 numbers, 2cdfc839021c
+core/work.ts UNITS: 30 numbers, cfc8c1d5bee4
 core/work.ts NOTES: 7 numbers, e6b5dfbd2491
-core/writeup.ts UNIT: 6 numbers, 7ee72f30a20e
+core/writeup.ts UNIT: 6 numbers, 4ae6c0c6bc35
 core/writeup.ts LAMPS: 2 numbers, f62fa361b1fc
 core/xrays.ts TABLE: 492 numbers, 9a09e33d387d
 core/xrdpeaks.ts WIDEST: 101
@@ -144,6 +147,8 @@ core/yield.ts SOLVENTS: 13 numbers, 44a8f14bfaff
 readers/afm.ts PREFIX: 15 numbers, 9eb297c7a839
 readers/afm.ts PARK: 235082497
 readers/afm.ts MDT_UNITS: 29 numbers, d130b2286145
+readers/battery.ts HOURS: 18 numbers, 870aac040d4a
+readers/battery.ts PARTS: 8 numbers, 6435f85fa7d0
 readers/byhand.ts POSITIONS: 10 numbers, d69d20600447
 readers/byhand.ts READINGS: 8 numbers, 5513be9cbbc8
 readers/chemdraw.ts OBJECTS: 9 numbers, 258f35887c24
